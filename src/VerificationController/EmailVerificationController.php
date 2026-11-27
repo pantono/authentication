@@ -28,7 +28,7 @@ class EmailVerificationController extends AbstractVerificationController
         $message = $this->email->createMessage()
             ->setRenderedHtml($content)
             ->to($verification->getUser()->getEmailAddress(), $verification->getUser()->getName())
-            ->subject('Please verify your e-mail address');
+            ->subject($template->getSubject());
 
         $this->email->sendEmail($message);
     }

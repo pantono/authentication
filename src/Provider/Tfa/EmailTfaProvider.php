@@ -58,7 +58,7 @@ class EmailTfaProvider extends AbstractTwoFactorAuthProvider
         }
         $this->email->createMessage()->to($toAddress, $method->getUser()->getName())
             ->addVariable('attempt', $attempt)
-            ->subject('Your verification code is ' . $attempt->getAttemptCode())
+            ->subject($template->getSubject())
             ->setTemplate($template)->send();
         $this->auth->addLogToAttempt($attempt, 'Email sent to ' . $toAddress);
 

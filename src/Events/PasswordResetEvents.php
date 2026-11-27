@@ -50,7 +50,7 @@ class PasswordResetEvents implements EventSubscriberInterface
                 $this->email->createMessage()
                     ->addVariable('reset', $event->getCurrent())
                     ->setTemplate($template)
-                    ->subject('Your password reset')
+                    ->subject($template->getSubject())
                     ->to($event->getCurrent()->getUser()->getEmailAddress(), $event->getCurrent()->getUser()->getFullName())
                     ->send();
             }
