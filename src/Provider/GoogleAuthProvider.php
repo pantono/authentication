@@ -2,7 +2,6 @@
 
 namespace Pantono\Authentication\Provider;
 
-use Symfony\Component\HttpFoundation\ParameterBag;
 use Pantono\Contracts\Locator\UserInterface;
 use League\OAuth2\Client\Provider\Google;
 use Pantono\Hydrator\Locator\StaticLocator;
@@ -13,8 +12,6 @@ use Pantono\Authentication\Exception\GenericLoginProviderException;
 use Pantono\Authentication\Exception\UserDoesNotExistException;
 use Pantono\Authentication\Model\LoginProviderUser;
 use League\OAuth2\Client\Token\AccessToken;
-use Pantono\Utilities\DateTimeParser;
-use League\OAuth2\Client\Provider\ResourceOwnerInterface;
 use Pantono\Authentication\Model\User;
 
 class GoogleAuthProvider extends AbstractAuthenticationProvider
@@ -86,9 +83,14 @@ class GoogleAuthProvider extends AbstractAuthenticationProvider
         $token = $this->getTokenFromOptions($options);
         $resource = $this->getGoogleClient()->getResourceOwner($token);
         $user = new User();
+        $user->setDeleted(false);
+        $user->setDisabled(false);
         $user->setDateCreated(new \DateTimeImmutable);
         $user->setPassword('');
         foreach ($resource->toArray() as $key => $value) {
+            if ($key === 'email_verified' && $value === false) {
+                throw new GenericLoginProviderException('Your google e-mail is not verified');
+            }
             if ($key === 'email') {
                 $user->setEmailAddress($value);
             }
@@ -99,6 +101,11 @@ class GoogleAuthProvider extends AbstractAuthenticationProvider
                 $user->setSurname($value);
             }
         }
+        $current = $this->users->getUserByEmailAddress($user->getEmailAddress());
+        if ($current !== null) {
+            return $current;
+        }
+        $this->users->saveUser($user);
         return $user;
     }
 
