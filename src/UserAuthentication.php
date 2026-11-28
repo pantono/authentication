@@ -32,6 +32,7 @@ use Pantono\Authentication\Event\PreLoginOneTimeLinkEvent;
 use Pantono\Authentication\Event\PostLoginOneTimeLinkEvent;
 use Pantono\Authentication\Event\PostUserLoginEvent;
 use Pantono\Authentication\Event\PostUserLogoutEvent;
+use Pantono\Authentication\Event\PostTwoFactorLoginInitiatedEvent;
 
 class UserAuthentication
 {
@@ -82,16 +83,18 @@ class UserAuthentication
     public function addSuccessfulLoginForUser(User $user, LoginProvider $provider, ?UserTfaAttempt $twoFactorAuthAttempt = null): void
     {
         $isTfa = $twoFactorAuthAttempt && $twoFactorAuthAttempt->isVerified();
+        $this->session->migrate(true);
         $this->session->set('login_provider', $provider->getId());
         if ($user->isTfaEnabled() && !$isTfa) {
             $this->session->set('tfa_user_id', $user->getId());
             $this->addLogForProvider($provider, 'First stage login completed, Two factor auth required', $user->getId(), $this->session->getId());
+            $this->dispatcher->dispatch(new PostTwoFactorLoginInitiatedEvent($this->session));
             throw new TwoFactorAuthRequired();
         }
         $this->session->set('user_id', $user->getId());
         $token = $this->addTokenForUser($user, new \DateTimeImmutable('+1 year'));
         $this->securityContext->set('user_token', $token);
-        setcookie(self::COOKIE_NAME, $token->getToken(), time() + (3600 * 24 * 365), '/', '', true, true);
+        setcookie(self::COOKIE_NAME, $token->getToken(), $this->getTokenCookieOptions(time() + (3600 * 24 * 365)));
         if ($isTfa && $twoFactorAuthAttempt->isDummy() === false) {
             $this->session->set('tfa_attempt_id', $twoFactorAuthAttempt->getId());
             $this->addLogForProvider($provider, 'Successfully logged in with two factor auth', $user->getId(), $this->session->getId());
@@ -107,12 +110,13 @@ class UserAuthentication
 
     public function processLogout(): void
     {
-        setcookie(self::COOKIE_NAME, '', time() - 3600, '/', '', true, true);
+        setcookie(self::COOKIE_NAME, '', $this->getTokenCookieOptions(time() - 3600));
         $userId = $this->session->get('user_id');
         $loginProvider = $this->session->get('login_provider');
         $this->session->remove('user_id');
         $this->session->remove('login_provider');
         $this->session->remove('tfa_user_id');
+        $this->session->migrate(true);
         if ($userId) {
             $provider = null;
             if ($loginProvider) {
@@ -130,6 +134,32 @@ class UserAuthentication
                 $this->dispatcher->dispatch($event);
             }
         }
+    }
+
+    /** @return array{expires: int, path: string, secure: bool, httponly: bool, samesite: 'Lax'|'Strict'|'None'} */
+    private function getTokenCookieOptions(int $expires): array
+    {
+        $config = $this->config->getApplicationConfig();
+        $secure = $config->getBooleanValue('session.cookie_secure', true);
+        $sameSite = strtolower((string) $config->getValue('session.cookie_samesite', 'lax'));
+        if (!in_array($sameSite, ['lax', 'strict', 'none'], true)) {
+            throw new \InvalidArgumentException('Invalid session.cookie_samesite value');
+        }
+        if ($sameSite === 'none' && !$secure) {
+            throw new \InvalidArgumentException('SameSite=None requires a secure cookie');
+        }
+
+        return [
+            'expires' => $expires,
+            'path' => '/',
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => match ($sameSite) {
+                'strict' => 'Strict',
+                'none' => 'None',
+                default => 'Lax',
+            },
+        ];
     }
 
     public function getAuthenticationProvider(LoginProvider $loginProvider): AbstractAuthenticationProvider
