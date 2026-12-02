@@ -234,7 +234,7 @@ class UserAuthentication
 
     private function generateToken(int $bytes = 50): string
     {
-        return urlencode(str_replace('/', '', StringUtilities::generateRandomToken($bytes)));
+        return StringUtilities::generateUrlSafeToken($bytes);
     }
 
     public function getLoginProviderById(int $id): ?LoginProvider
@@ -286,7 +286,11 @@ class UserAuthentication
 
     public function getPasswordResetByToken(string $token): ?UserPasswordReset
     {
-        return $this->hydrator->hydrate(UserpasswordReset::class, $this->repository->getPasswordResetByToken($token));
+        $reset = $this->repository->getPasswordResetByToken($token);
+        if ($reset === null && strpbrk($token, '%+=') !== false) {
+            $reset = $this->repository->getPasswordResetByToken(urlencode(rawurldecode($token)));
+        }
+        return $this->hydrator->hydrate(UserPasswordReset::class, $reset);
     }
 
     public function getPasswordResetById(int $id): ?UserPasswordReset
@@ -392,18 +396,18 @@ class UserAuthentication
         $link->setDateCreated(new \DateTimeImmutable());
         $link->setDateExpires($expiry);
         if ($codeGenerationMethod === 'link_code') {
-            $token = str_replace('/', '', StringUtilities::generateRandomToken(50));
+            $token = StringUtilities::generateUrlSafeToken(50);
             while ($this->getOneTimeLinkByToken($token) !== null) {
-                $token = str_replace('/', '', StringUtilities::generateRandomToken(50));
+                $token = StringUtilities::generateUrlSafeToken(50);
             }
         } elseif ($codeGenerationMethod === 'user_input') {
             $token = strtoupper(StringUtilities::generateRandomString(6));
-            while ($this->getActiveOneTimeLinkByToken($token) === null) {
+            while ($this->getActiveOneTimeLinkByToken($token) !== null) {
                 $token = strtoupper(StringUtilities::generateRandomString(6));
             }
         } elseif ($codeGenerationMethod === 'user_input_number') {
             $token = StringUtilities::generateRandomNumberString(6);
-            while ($this->getActiveOneTimeLinkByToken($token) === null) {
+            while ($this->getActiveOneTimeLinkByToken($token) !== null) {
                 $token = StringUtilities::generateRandomNumberString(6);
             }
         } else {

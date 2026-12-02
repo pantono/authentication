@@ -163,7 +163,9 @@ class UserAuthenticationRepository extends DefaultRepository
         $select = $this->getDb()->select('uol.*')->from($this->pt('login_one_time_link'), 'uol')
             ->andWhere('uol.date_expires > :date_expires')
             ->setParameter('date_expires', (new \DateTime())->format('Y-m-d H:i:s'))
-            ->where('date_logged_in is null');
+            ->andWhere('uol.date_logged_in is null')
+            ->andWhere('uol.token = :token')
+            ->setParameter('token', $token);
 
         return $this->getDb()->fetchRow($select);
     }
