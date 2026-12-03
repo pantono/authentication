@@ -9,7 +9,7 @@ final class PermissionParentMigration extends BasePantonoMigration
     public function change(): void
     {
         $this->tablePrefix('permission')
-            ->addLinkedColumn('parent_id', $this->addTablePrefix('permission'), 'id', ['null' => true])
+            ->addLinkedColumn('parent_id', $this->addTablePrefix('permission'), 'id', ['null' => true, 'signed' => false])
             ->update();
     }
 }
